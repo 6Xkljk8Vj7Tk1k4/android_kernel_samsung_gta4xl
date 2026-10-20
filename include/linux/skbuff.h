@@ -523,10 +523,10 @@ struct skb_shared_info {
 	skb_frag_t	frags[MAX_SKB_FRAGS];
 };
 
-/* We divide dataref into two halves.  The higher 16 bits hold references
- * to the payload part of skb->data.  The lower 16 bits hold references to
- * the entire skb->data.  A clone of a headerless skb holds the length of
- * the header in skb->hdr_len.
+/* We divide dataref into two parts.  The lower 30 bits hold references to
+ * the entire skb->data.  Bit 30 indicates whether one of the references is
+ * to the payload part of skb->data only.  A clone of a headerless skb holds
+ * the length of the header in skb->hdr_len.
  *
  * All users must obey the rule that the skb->data reference count must be
  * greater than or equal to the payload reference count.
@@ -534,7 +534,7 @@ struct skb_shared_info {
  * Holding a reference to the payload part means that the user does not
  * care about modifications to the header part of skb->data.
  */
-#define SKB_DATAREF_SHIFT 16
+#define SKB_DATAREF_SHIFT 30
 #define SKB_DATAREF_MASK ((1 << SKB_DATAREF_SHIFT) - 1)
 
 
