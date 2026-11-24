@@ -338,22 +338,25 @@ static void slsi_rx_check_opt_out_packet(struct slsi_dev *sdev, struct net_devic
 		ndev_vif->is_opt_out_packet = !slsi_rx_check_mc_addr_regd(sdev, dev, ehdr);
 	} else if (be16_to_cpu(ehdr->h_proto) == ETH_P_ARP) {
 		u8 *frame;
-		u16 arp_opcode;
+		u16 arp_opcode = 0;
 
 		frame = skb->data + sizeof(struct ethhdr);
-		arp_opcode = frame[SLSI_ARP_OPCODE_OFFSET] << 8 | frame[SLSI_ARP_OPCODE_OFFSET + 1];
 
-		/* not enhanced : only request opcode opt out
-		 * enhanced : if (enhanced_pkt_filter_enabled) - ALL pkt opt out
-		 *                else - only request opcode opt out
+		/* Opted in is ARP for this host, by its protocol address or
+		 * by its hardware address (slsi_set_arp_packet_filter()).
+		 * Any other ARP, request or reply, should not have woken us,
+		 * and neither should a frame too short to be one.
 		 */
-		if (arp_opcode == SLSI_ARP_REQUEST_OPCODE)
-			ndev_vif->is_opt_out_packet = true;
-#ifdef CONFIG_SCSC_WLAN_ENHANCED_PKT_FILTER
-		else
-			ndev_vif->is_opt_out_packet = sdev->enhanced_pkt_filter_enabled;
-#endif
-		SLSI_NET_ERR(dev, "Wakeup by ARP packet, arp_opcode : %d\n", arp_opcode);
+		ndev_vif->is_opt_out_packet = true;
+		if (skb->len >= sizeof(struct ethhdr) + SLSI_ARP_DEST_IP_ADDR_OFFSET + sizeof(ndev_vif->ipaddress)) {
+			arp_opcode = frame[SLSI_ARP_OPCODE_OFFSET] << 8 | frame[SLSI_ARP_OPCODE_OFFSET + 1];
+			if (!memcmp(frame + SLSI_ARP_DEST_IP_ADDR_OFFSET, &ndev_vif->ipaddress,
+				    sizeof(ndev_vif->ipaddress)) ||
+			    !memcmp(frame + SLSI_ARP_DEST_HW_ADDR_OFFSET, dev->dev_addr, ETH_ALEN))
+				ndev_vif->is_opt_out_packet = false;
+		}
+		SLSI_NET_ERR(dev, "Wakeup by ARP packet, arp_opcode : %d%s\n", arp_opcode,
+			     ndev_vif->is_opt_out_packet ? ", not for this host" : "");
 #ifdef CONFIG_SCSC_WLAN_ENHANCED_PKT_FILTER
 	} else if (sdev->enhanced_pkt_filter_enabled) {
 		if (is_unicast_ether_addr(ehdr->h_dest)) {

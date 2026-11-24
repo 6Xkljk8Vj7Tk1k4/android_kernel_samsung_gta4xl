@@ -243,6 +243,7 @@ struct slsi_wpa_eapol_key {
 #define SLSI_DHCP_MESSAGE_TYPE_INVALID    0x0A
 
 #define SLSI_ARP_SRC_IP_ADDR_OFFSET   14
+#define SLSI_ARP_DEST_HW_ADDR_OFFSET  18
 #define SLSI_ARP_DEST_IP_ADDR_OFFSET  24
 #define SLSI_IS_GRATUITOUS_ARP(frame) (!memcmp(&frame[SLSI_ARP_SRC_IP_ADDR_OFFSET],\
 					       &frame[SLSI_ARP_DEST_IP_ADDR_OFFSET], 4))

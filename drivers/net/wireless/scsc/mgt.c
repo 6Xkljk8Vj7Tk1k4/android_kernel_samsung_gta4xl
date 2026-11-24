@@ -4005,7 +4005,7 @@ int  slsi_set_arp_packet_filter(struct slsi_dev *sdev, struct net_device *dev)
 	struct slsi_mlme_pattern_desc pattern_desc[SLSI_MAX_PATTERN_DESC];
 	int num_pattern_desc = 0;
 	u8 pkt_filters_len = 0, num_filters = 0;
-	struct slsi_mlme_pkt_filter_elem pkt_filter_elem[2];
+	struct slsi_mlme_pkt_filter_elem pkt_filter_elem[3];
 	int ret;
 	struct netdev_vif *ndev_vif = netdev_priv(dev);
 	struct slsi_peer *peer = slsi_get_peer_from_qs(sdev, dev, SLSI_STA_PEER_QUEUESET);
@@ -4021,18 +4021,17 @@ int  slsi_set_arp_packet_filter(struct slsi_dev *sdev, struct net_device *dev)
 
 	SLSI_NET_DBG2(dev, SLSI_MLME, "Set ARP filter\n");
 
-	/* Opt out all ARP requests*/
+	/* Opt out all ARP, requests and replies. Only requests used to be
+	 * opted out, and a reply that is addressed to this station passed
+	 * whatever it said. An access point that converts group-addressed
+	 * frames to unicast delivers every gratuitous ARP of the network
+	 * that way, and a device that announces its address in a reply every
+	 * few minutes then wakes the host every few minutes. What this host
+	 * needs is opted in below, by its protocol and by its hardware
+	 * address.
+	 */
 	num_pattern_desc = 0;
 	SET_ETHERTYPE_PATTERN_DESC(pattern_desc[num_pattern_desc], ETH_P_ARP);
-	num_pattern_desc++;
-
-	/* ARP - Request */
-	pattern_desc[num_pattern_desc].offset = 0x14; /*sizeof(struct ethhdr) + offsetof(ar_op)*/
-	pattern_desc[num_pattern_desc].mask_length = 2;
-	pattern_desc[num_pattern_desc].mask[0] = 0xff;
-	pattern_desc[num_pattern_desc].mask[1] = 0xff;
-	pattern_desc[num_pattern_desc].pattern[0] = 0x00;
-	pattern_desc[num_pattern_desc].pattern[1] = 0x01;
 	num_pattern_desc++;
 
 	slsi_create_packet_filter_element(SLSI_ALL_ARP_FILTER_ID,
@@ -4054,6 +4053,28 @@ int  slsi_set_arp_packet_filter(struct slsi_dev *sdev, struct net_device *dev)
 	num_pattern_desc++;
 
 	slsi_create_packet_filter_element(SLSI_LOCAL_ARP_FILTER_ID,
+					  FAPI_PACKETFILTERMODE_OPT_IN | FAPI_PACKETFILTERMODE_OPT_IN_SLEEP,
+					  num_pattern_desc, pattern_desc,
+					  &pkt_filter_elem[num_filters],
+					  &pkt_filters_len);
+	num_filters++;
+
+	/* Opt in ARP whose target hardware address is this station's: the
+	 * answer to a request of ours, and the reply of a host that defends
+	 * an address we are probing (its target protocol address is 0.0.0.0).
+	 * A gratuitous ARP has zeros, ones or its sender's address there.
+	 */
+	num_pattern_desc = 0;
+	SET_ETHERTYPE_PATTERN_DESC(pattern_desc[num_pattern_desc], ETH_P_ARP);
+	num_pattern_desc++;
+
+	pattern_desc[num_pattern_desc].offset = 0x20; /* sizeof(struct ethhdr) + ar_tha */
+	pattern_desc[num_pattern_desc].mask_length = ETH_ALEN;
+	SLSI_ETHER_COPY(pattern_desc[num_pattern_desc].mask, addr_mask);
+	SLSI_ETHER_COPY(pattern_desc[num_pattern_desc].pattern, dev->dev_addr);
+	num_pattern_desc++;
+
+	slsi_create_packet_filter_element(SLSI_LOCAL_ARP_THA_FILTER_ID,
 					  FAPI_PACKETFILTERMODE_OPT_IN | FAPI_PACKETFILTERMODE_OPT_IN_SLEEP,
 					  num_pattern_desc, pattern_desc,
 					  &pkt_filter_elem[num_filters],
@@ -4425,6 +4446,7 @@ int  slsi_clear_packet_filters(struct slsi_dev *sdev, struct net_device *dev)
 	if ((slsi_is_proxy_arp_supported_on_ap(peer->assoc_resp_ie)) == false) {
 		num_filters++;
 		num_filters++;
+		num_filters++; /* LOCAL_ARP_THA OPT IN */
 #if IS_ENABLED(CONFIG_IPV6)
 		num_filters++;
 #endif
@@ -4457,6 +4479,8 @@ int  slsi_clear_packet_filters(struct slsi_dev *sdev, struct net_device *dev)
 		slsi_create_packet_filter_element(SLSI_LOCAL_ARP_FILTER_ID, 0, 0, NULL, &pkt_filter_elem[num_filters], &pkt_filters_len);
 		num_filters++;
 		slsi_create_packet_filter_element(SLSI_ALL_ARP_FILTER_ID, 0, 0, NULL, &pkt_filter_elem[num_filters], &pkt_filters_len);
+		num_filters++;
+		slsi_create_packet_filter_element(SLSI_LOCAL_ARP_THA_FILTER_ID, 0, 0, NULL, &pkt_filter_elem[num_filters], &pkt_filters_len);
 		num_filters++;
 #if IS_ENABLED(CONFIG_IPV6)
 		slsi_create_packet_filter_element(SLSI_LOCAL_NS_FILTER_ID, 0, 0, NULL, &pkt_filter_elem[num_filters], &pkt_filters_len);

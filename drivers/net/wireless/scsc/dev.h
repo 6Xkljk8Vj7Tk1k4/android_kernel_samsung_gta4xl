@@ -606,8 +606,9 @@ enum slsi_filter_id {
 	SLSI_MULTI_TO_UNICAST_IPV4_ID,						/* 0x86 / 0x89 */
 	SLSI_MULTI_TO_UNICAST_IPv6_ID,						/* 0x87 / 0x8a */
 	SLSI_BCAST_TO_UNICAST_IPV4_ID,						/* 0x88 / 0x8b */
-	SLSI_ALL_ARP_FILTER_ID,							/* 0x89 / 0x8c */
-	SLSI_REGD_MC_FILTER_ID,							/* 0x8a / 0x8d */
+	SLSI_LOCAL_ARP_THA_FILTER_ID,						/* 0x89 / 0x8c: an opt-in, below the opt-out it overrides */
+	SLSI_ALL_ARP_FILTER_ID,							/* 0x8a / 0x8d */
+	SLSI_REGD_MC_FILTER_ID,							/* 0x8b / 0x8e */
 };
 #else
 enum slsi_filter_id {
@@ -625,8 +626,9 @@ enum slsi_filter_id {
 #endif
 	SLSI_MULTI_TO_UNICAST_IPV4_ID,						/* 0x85 / 0x88*/
 	SLSI_BCAST_TO_UNICAST_IPV4_ID,						/* 0x86 / 0x89 */
-	SLSI_ALL_ARP_FILTER_ID,							/* 0x87 / 0x8a */
-	SLSI_REGD_MC_FILTER_ID,							/* 0x88 / 0x8b */
+	SLSI_LOCAL_ARP_THA_FILTER_ID,						/* 0x87 / 0x8a */
+	SLSI_ALL_ARP_FILTER_ID,							/* 0x88 / 0x8b */
+	SLSI_REGD_MC_FILTER_ID,							/* 0x89 / 0x8c */
 };
 #endif
 
