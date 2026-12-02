@@ -586,19 +586,35 @@ int fscrypt_get_encryption_info(struct inode *inode)
 	if (res)
 		goto out;
 
+	/*
+	 * Preemptively initialize ->ci_master_key, even though we don't know
+	 * whether we'll win the race below yet, because if we do win the race
+	 * then other tasks can see it right away and need ->ci_master_key.
+	 * Until the reference is taken below, the pointer is covered by the
+	 * reference this function holds on master_key until "out".
+	 */
+	crypt_info->ci_master_key = master_key;
+
 	if (cmpxchg_release(&inode->i_crypt_info, NULL, crypt_info) == NULL) {
 		if (master_key) {
 			struct fscrypt_master_key *mk =
 				master_key->payload.data[0];
 
 			refcount_inc(&mk->mk_refcount);
-			crypt_info->ci_master_key = key_get(master_key);
+			key_get(master_key);
 			spin_lock(&mk->mk_decrypted_inodes_lock);
 			list_add(&crypt_info->ci_master_key_link,
 				 &mk->mk_decrypted_inodes);
 			spin_unlock(&mk->mk_decrypted_inodes_lock);
 		}
 		crypt_info = NULL;
+	} else {
+		/*
+		 * Lost the race, so we won't be taking a reference to the
+		 * master key.  Clear ->ci_master_key accordingly, so that
+		 * put_crypt_info() does not drop references never taken.
+		 */
+		crypt_info->ci_master_key = NULL;
 	}
 	res = 0;
 out:
