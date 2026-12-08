@@ -56,14 +56,14 @@ Known gaps:
 - The voice-trigger DSP is not bound; no FM radio.
 - `CONFIG_JUMP_LABEL` has to stay off: static keys do not flip on this tree, and
   netd's BPF start-up test then aborts.
-- Mali CVE-2024-0671 and CVE-2025-0427 are open: the fixes exist only in driver
-  releases newer than any public source drop.
-- Three warnings at boot that the 4.14 kernel prints as well (a grip sensor
-  sysfs file, two GPIO lookups of the RT5665).
+- Mali CVE-2024-0671 is open: the fix exists only in driver releases newer
+  than any public source drop.
 - Seen once, cause unknown: after an unlock one `tz_worker_thread` entered the
   secure world in a loop (the secure OS kept its request mask at one core),
   which keeps that core busy until it is taken offline and online again or
-  the tablet restarts. The TEE driver is the 4.14 kernel's.
+  the tablet restarts. The TEE driver is the 4.14 kernel's; it now reports a
+  run longer than 10 s with its state
+  (`/sys/module/tzdev/parameters/worker_diag`).
 
 ## What is in the branch
 
@@ -75,8 +75,9 @@ Known gaps:
    thermal limits for the v1 TMU driver, suspend and power modes of the 9610,
    reset reasons for this bootloader, dw_mmc and devfreq bindings,
    `kthread_unpark()`.
-3. **Security fixes**: 74 commits, upstream fixes with their original authors
-   and the fixes of the 4.14 branch for vendor code.
+3. **Security fixes**: upstream fixes with their original authors (129 commits
+   carry an upstream reference), the fixes of the 4.14 branch for vendor code,
+   and fixes for faults found by reviewing this tree's vendor code.
 4. **CIP's `linux-4.19.y-st`**, merged: the 5036 backports made on top of
    4.19.325 between February 2025 and November 2026. The merge commit lists
    what was adapted and what was left out, and why.
@@ -153,17 +154,26 @@ it. It does not cover the vendor drivers, Android's additions, or fixes that
 no 4.19 branch ever received. Those are picked one by one, from the oldest
 stable branch that has them or ported by hand (noted in the commit message):
 
-- **64 CVEs fixed by commits of this branch**: everything the 4.14 branch
+- **121 CVEs fixed by commits of this branch**: everything the 4.14 branch
   had, among them CVE-2024-4610 and CVE-2023-26083 (Mali, both exploited in
-  the wild), CVE-2025-38352 (posix
-  CPU timers, used against Android) and the remote ones in IPv4, IPv6, TCP and
-  cfg80211 such as CVE-2026-98432, plus those found by checking this tree.
-  The donor tree lacked the Mali, ION and Wi-Fi driver fixes although it has
-  the same driver generation.
+  the wild), CVE-2025-38352 (posix CPU timers, used against Android) and the
+  remote ones in IPv4, IPv6, TCP and cfg80211 such as CVE-2026-98432, plus
+  those found by checking this tree every month (in December 2026: TCP, IPv6
+  address handling, AIO, fscrypt, USB audio, IGMP). The donor tree lacked the
+  Mali, ION and Wi-Fi driver fixes although it has the same driver generation.
 - **Bugs without a CVE** in vendor code that an app or an access point can
   reach: two in Samsung's ION allocator and six in the SCSC Wi-Fi driver's
   receive path, among them an out-of-bounds write that an access point could
-  trigger with its association response before any keys are exchanged.
+  trigger with its association response before any keys are exchanged. Three
+  reviews of the vendor code in November 2026 (compiler warnings, the clang
+  static analyzer, reading by attack surface) found more: any app could
+  restart the tablet through `/dev/ion` with a full file descriptor table,
+  hang it with `DMA_BUF_SET_NAME`, crash it through `/proc/self/reclaim`, and
+  freeze system processes with `BINDER_FREEZE` on `/dev/hwbinder`, which
+  Android's policy does not cover (the freeze ioctls are refused on the other
+  binder devices now); an access point could keep the Wi-Fi driver looping
+  while the tablet roams; and Samsung's own copy of the cfg80211 multi-BSSID
+  parser lacked the fix for CVE-2022-41674.
 - **Faults that only 4.19 has** and an app can reach: CVE-2024-26759 (zram
   swap-in without the swap cache races between threads and loses writes),
   CVE-2024-26640 (TCP receive zero-copy mapped page cache pages) and
@@ -187,25 +197,28 @@ stable branch that has them or ported by hand (noted in the commit message):
 
 Every new kernel CVE is checked against the files this configuration actually
 compiles (kernel CNA `vulns.git`, headers through kbuild's `.o.cmd` lists);
-the tooling is in the builder repository. State of 2026-11-17 for the network
-and browser-sandbox surfaces: 630 CVEs touch compiled files, 389 are fixed
-(164 of them by the CIP merge), 241 are open, each with a recorded verdict:
-74 need root or a capability, 57 cannot be reached in this configuration or
-with Android's defaults, 62 concern code that is not built or not present, 40
-are of low impact, 7 were judged not worth a risky port. One is reachable by
-an app: CVE-2022-50445, a soft lockup through inbound ESP on the app's own
-IPsec association; its fix is a rework of the receive path.
+the tooling is in the builder repository. It covers what the network, an app,
+a browser sandbox and removable media can reach, including the code this tree
+carries that is newer than 4.19 (f2fs, FUSE, fscrypt, dma-buf, exFAT).
+State of 2026-12-08: 1217 CVEs touch compiled files, 580 are fixed (10 of
+them by ports of our own that the check cannot match to the upstream commit),
+637 are open, each with a recorded verdict: 123 need root or a capability,
+183 cannot be reached in this configuration or with Android's defaults, 206
+concern code that is not built or not present, 117 are of low impact, 7 were
+judged not worth a risky port. One is reachable by an app: CVE-2022-50445, a
+soft lockup through inbound ESP on the app's own IPsec association; its fix is
+a rework of the receive path.
 
-Not taken from CIP, and therefore still open here:
+Not taken from CIP as they are:
 
 - **f2fs**: this tree's f2fs is much newer than 4.19's, and CIP's 22 f2fs
-  fixes are written for the old code. `/data` is on f2fs, so each of them has
-  to be taken from mainline and reviewed on its own. The merge commit lists
-  them.
+  fixes are written for the old code. They were taken from mainline one by one
+  and reviewed against this code instead: 14 of the 17 CVEs among them are
+  ported, 3 were judged not to need one here.
 - **USB gadget**: the race between `gether_disconnect()` and `eth_stop()`
-  (upstream `e1eabb072c75`). The vendor's version of that code dereferences
-  the pointer the fix clears early; it needs its own port. The halt timeout
-  fix for `dwc3_gadget_run_stop()` is not applied either: the vendor function
+  (upstream `e1eabb072c75`, CVE-2026-31728). The vendor's version of that code
+  dereferences the pointer the fix clears early; it has its own port. The halt
+  timeout fix for `dwc3_gadget_run_stop()` is not applied: the vendor function
   handles that case differently.
 
 ## Building
