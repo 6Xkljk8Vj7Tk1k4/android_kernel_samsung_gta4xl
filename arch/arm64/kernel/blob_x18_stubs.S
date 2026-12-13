@@ -50,7 +50,11 @@ blob_x18_k2b_common:
 	str	x30, [x18], #8
 	str	x18, [x17, #TSK_TI_BLOB_SCS]
 	adr	x30, blob_x18_k2b_ret
+#ifdef CONFIG_BLOB_X18_POISON
+	b	blob_x18_k2b_enter
+#else
 	br	x16
+#endif
 
 	/* x18 restored, x17 = current */
 blob_x18_k2b_tail:
@@ -64,6 +68,16 @@ blob_x18_k2b_ret:
 	mrs	x17, sp_el0
 	ldr	x18, [x17, #TSK_TI_BLOB_SCS]
 	b	blob_x18_k2b_tail
+#ifdef CONFIG_BLOB_X18_POISON
+	/*
+	 * Enter the blob with x18 pointing nowhere. This lies inside the
+	 * range for which kernel_entry reloads x18 from blob_scs, so an
+	 * exception between the two instructions finds a valid x18 too.
+	 */
+blob_x18_k2b_enter:
+	movz	x18, #0xdead, lsl #48
+	br	x16
+#endif
 blob_x18_k2b_ret_end:
 
 	.align	4

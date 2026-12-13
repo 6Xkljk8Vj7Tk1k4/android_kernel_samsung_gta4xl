@@ -104,6 +104,22 @@ config DEBUG_EFI
 	  the kernel that are only useful when using a debug build of the
 	  UEFI firmware
 
+config BLOB_X18_POISON
+	bool "Catch kernel functions that prebuilt code calls without a stub"
+	depends on SHADOW_CALL_STACK
+	help
+	  While prebuilt code that uses x18 as a scratch register runs (see
+	  asm/blob_x18.h), the shadow call stack pointer is kept in thread_info
+	  and x18 belongs to that code. A kernel function it calls through a
+	  pointer that did not go through blob_x18_b2k() would store its return
+	  address wherever x18 points. With this option the stub that enters
+	  the prebuilt code sets x18 to an address that is never mapped
+	  (0xdead000000000000), so that such a call faults at the kernel
+	  function's first shadow stack push and names the function, as long as
+	  the prebuilt code has not used x18 itself since it was entered.
+
+	  For testing a driver's list of crossings. If unsure, say N.
+
 config ARM64_RELOC_TEST
 	depends on m
 	tristate "Relocation testing module"

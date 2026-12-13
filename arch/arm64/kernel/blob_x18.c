@@ -146,8 +146,19 @@ static bool blob_x18_is_used_stub(struct blob_x18_pool *pool, unsigned long addr
 
 bool blob_x18_cfi_target(unsigned long addr)
 {
-	return blob_x18_in_blob(addr) ||
-	       blob_x18_is_used_stub(&k2b_pool, addr) ||
+	if (blob_x18_in_blob(addr)) {
+		/*
+		 * The kernel calls prebuilt code only through k2b stubs, or
+		 * from a __nocfi function: this call would come back with the
+		 * blob's x18. Name the caller once, the call itself goes on as
+		 * it would without CFI.
+		 */
+		WARN_ONCE(1, "blob_x18: call into prebuilt code at %#lx without a stub\n",
+			  addr);
+		return true;
+	}
+
+	return blob_x18_is_used_stub(&k2b_pool, addr) ||
 	       blob_x18_is_used_stub(&b2k_pool, addr);
 }
 
