@@ -904,19 +904,19 @@ out:
 struct disp_pwr_state decon_pwr_state[] = {
 	[DISP_PWR_OFF] = {
 		.state = DECON_STATE_OFF,
-		.set_pwr_state = (set_pwr_state_t)decon_disable,
+		.set_pwr_state = decon_disable,
 	},
 	[DISP_PWR_DOZE] = {
 		.state = DECON_STATE_DOZE,
-		.set_pwr_state = (set_pwr_state_t)decon_doze,
+		.set_pwr_state = decon_doze,
 	},
 	[DISP_PWR_NORMAL] = {
 		.state = DECON_STATE_ON,
-		.set_pwr_state = (set_pwr_state_t)decon_enable,
+		.set_pwr_state = decon_enable,
 	},
 	[DISP_PWR_DOZE_SUSPEND] = {
 		.state = DECON_STATE_DOZE_SUSPEND,
-		.set_pwr_state = (set_pwr_state_t)decon_doze_suspend,
+		.set_pwr_state = decon_doze_suspend,
 	},
 };
 
@@ -953,7 +953,7 @@ int decon_update_pwr_state(struct decon_device *decon, u32 mode)
 		}
 	}
 
-	ret = decon_pwr_state[mode].set_pwr_state((void *)decon);
+	ret = decon_pwr_state[mode].set_pwr_state(decon);
 	if (ret < 0) {
 		decon_err("DECON:ERR:%s: failed to set mode(%d)\n",
 				__func__, mode);
