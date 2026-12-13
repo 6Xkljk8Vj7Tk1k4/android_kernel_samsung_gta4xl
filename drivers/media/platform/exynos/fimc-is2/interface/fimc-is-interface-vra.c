@@ -339,6 +339,12 @@ int fimc_is_lib_vra_invoke_fwalgs_event(struct fimc_is_lib_vra *lib_vra)
 	return 0;
 }
 
+/* with the type fimc_is_lib_vra_task_work() calls a task through (CFI) */
+static u32 fimc_is_lib_vra_fwalgs_task(void *params)
+{
+	return fimc_is_lib_vra_invoke_fwalgs_event(params);
+}
+
 void fimc_is_lib_vra_task_work(struct kthread_work *work)
 {
 	struct fimc_is_task_work *cur_work;
@@ -420,8 +426,7 @@ void fimc_is_lib_vra_set_event_fw_algs(u32 event_type)
 	case FWALGS_TASK_SET_ALGS:
 		lib_vra->algs_task_type = FWALGS_TASK_SET_ALGS;
 		dbg_lib(3, "lib_vra_set_event_fw_algs: type(%d)\n", event_type);
-		fimc_is_lib_vra_task_trigger(lib_vra,
-			fimc_is_lib_vra_invoke_fwalgs_event);
+		fimc_is_lib_vra_task_trigger(lib_vra, fimc_is_lib_vra_fwalgs_task);
 		break;
 	default:
 		err_lib("Invalid event_type (%d)", event_type);
