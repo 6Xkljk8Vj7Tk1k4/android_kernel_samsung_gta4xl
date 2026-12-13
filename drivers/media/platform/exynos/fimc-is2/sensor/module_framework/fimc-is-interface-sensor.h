@@ -11,6 +11,7 @@
 #ifndef FIMC_IS_SENSOR_INTERFACE_H
 #define FIMC_IS_SENSOR_INTERFACE_H
 
+#include <asm/blob_x18.h>
 #include "fimc-is-core.h"
 #include "fimc-is-mem.h"
 #include "fimc-is-config.h"

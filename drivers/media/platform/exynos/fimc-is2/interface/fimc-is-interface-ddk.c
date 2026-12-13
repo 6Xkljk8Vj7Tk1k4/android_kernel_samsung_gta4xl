@@ -490,6 +490,40 @@ struct lib_callback_func fimc_is_lib_cb_func = {
 	.io_callback		= fimc_is_lib_io_callback,
 };
 
+static const struct lib_callback_func *fimc_is_lib_get_cb_func(void)
+{
+	/* called back from the library */
+	blob_x18_wrap_b2k_table(&fimc_is_lib_cb_func, sizeof(fimc_is_lib_cb_func));
+
+	return &fimc_is_lib_cb_func;
+}
+
+/*
+ * The library hands out tables of its own functions. The hw ips get a copy whose entries go
+ * through blob_x18 stubs; the library's own table stays as it is, the library may use it itself.
+ * The copy is made complete before it is published, so that nobody calls an entry that is not
+ * wrapped yet.
+ */
+u32 __nocfi get_lib_func(u32 type, void **lib_func)
+{
+	static struct lib_interface_func wrapped[LIB_FUNC_TYPE_END];
+	struct lib_interface_func copy;
+	register_lib_isp fn = (register_lib_isp)blob_x18_k2b((void *)LIB_ISP_ADDR);
+	void *table = NULL;
+	u32 ret;
+
+	ret = fn(type, &table);
+	if (table && type < LIB_FUNC_TYPE_END) {
+		memcpy(&copy, table, sizeof(copy));
+		blob_x18_wrap_k2b_table(&copy, sizeof(copy));
+		memcpy(&wrapped[type], &copy, sizeof(copy));
+		table = &wrapped[type];
+	}
+	*lib_func = table;
+
+	return ret;
+}
+
 int fimc_is_lib_isp_chain_create(struct fimc_is_hw_ip *hw_ip,
 	struct fimc_is_lib_isp *this, u32 instance_id)
 {
@@ -525,7 +559,7 @@ int fimc_is_lib_isp_chain_create(struct fimc_is_hw_ip *hw_ip,
 	set_b_offset = (base_addr_b < base_addr) ? 0 : base_addr_b - base_addr;
 
 	ret = CALL_LIBOP(this, chain_create, chain_id, base_addr, set_b_offset,
-				&fimc_is_lib_cb_func);
+				fimc_is_lib_get_cb_func());
 	if (ret) {
 		err_lib("chain_create fail (%d)", hw_ip->id);
 		return -EINVAL;

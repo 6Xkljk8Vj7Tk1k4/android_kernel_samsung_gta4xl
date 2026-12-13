@@ -12,6 +12,7 @@
 #define FIMC_IS_API_COMMON_H
 
 #include <linux/vmalloc.h>
+#include <asm/blob_x18.h>
 
 #include "fimc-is-core.h"
 #include "fimc-is-debug.h"

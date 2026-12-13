@@ -257,7 +257,7 @@ void fimc_is_lib_vra_task_trigger(struct fimc_is_lib_vra *lib_vra,
 
 	spin_lock(&task_vra->work_lock);
 
-	task_vra->work[task_vra->work_index % LIB_MAX_TASK].func = func;
+	task_vra->work[task_vra->work_index % LIB_MAX_TASK].func = blob_x18_k2b(func);
 	task_vra->work[task_vra->work_index % LIB_MAX_TASK].params = lib_vra;
 	task_vra->work_index++;
 	work_index = (task_vra->work_index - 1) % LIB_MAX_TASK;
@@ -622,6 +622,8 @@ int fimc_is_lib_vra_init_frame_work(struct fimc_is_lib_vra *lib_vra,
 	callbacks->frw_abort_hybrid_pr_ptr	= NULL;
 	callbacks->sen_post_detect_ready_ptr	= NULL;
 #endif
+	/* the library calls these kernel functions */
+	blob_x18_wrap_b2k_table(callbacks, sizeof(*callbacks));
 
 	lib_vra->fr_work_init.hw_clock_freq_mhz = 533; /* Not used */
 	lib_vra->fr_work_init.sw_clock_freq_mhz = 400;
@@ -1269,10 +1271,24 @@ void fimc_is_lib_vra_assert(void)
 	BUG_ON(1);
 }
 
+/* The library fills in a table of its own functions, which the kernel calls through stubs */
+u32 __nocfi get_lib_vra_func(void *func)
+{
+	vra_load_itf_funcs_t fn =
+		(vra_load_itf_funcs_t)blob_x18_k2b((void *)LIB_VRA_API_ADDR);
+	u32 ret;
+
+	ret = fn(func);
+	blob_x18_wrap_k2b_table(func, sizeof(struct fimc_is_lib_vra_interface_funcs));
+
+	return ret;
+}
+
 void fimc_is_lib_vra_os_funcs(void)
 {
 	struct fimc_is_lib_vra_os_system_funcs funcs;
 
+	memset(&funcs, 0, sizeof(funcs));
 	funcs.control_task_set_event = fimc_is_lib_vra_set_event_control;
 	funcs.fw_algs_task_set_event = fimc_is_lib_vra_set_event_fw_algs;
 	funcs.set_dram_adr_from_core_to_vdma = fimc_is_dva_vra;
@@ -1292,13 +1308,15 @@ void fimc_is_lib_vra_os_funcs(void)
 	funcs.spin_unlock_irqrestore = fimc_is_spin_unlock_irqrestore;
 	funcs.lib_assert       = fimc_is_lib_vra_assert;
 	funcs.lib_in_irq       = fimc_is_lib_in_irq;
+	/* the library calls these kernel functions */
+	blob_x18_wrap_b2k_table(&funcs, sizeof(funcs));
 
 #ifdef ENABLE_FPSIMD_FOR_USER
 	fpsimd_get();
-	((vra_set_os_funcs_t)VRA_LIB_ADDR)((void *)&funcs);
+	((vra_set_os_funcs_t)blob_x18_k2b((void *)VRA_LIB_ADDR))((void *)&funcs);
 	fpsimd_put();
 #else
-	((vra_set_os_funcs_t)VRA_LIB_ADDR)((void *)&funcs);
+	((vra_set_os_funcs_t)blob_x18_k2b((void *)VRA_LIB_ADDR))((void *)&funcs);
 #endif
 }
 

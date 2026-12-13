@@ -89,6 +89,9 @@
 #define HEAP_START		(LIB_START + SZ_16M)
 #define HEAP_SIZE		(FIMC_IS_HEAP_SIZE)
 
+/* whether addr is in the code of one of the libraries (CDH, VRA, DDK, RTA) */
+bool fimc_is_lib_code_addr(ulong addr);
+
 /* reserved memory for FIMC-IS */
 #define SETFILE_SIZE		(0x0032C000)
 #define CALDATA_SIZE		(0x00010000)

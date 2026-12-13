@@ -2965,8 +2965,7 @@ int fimc_is_sensor_register_itf(struct fimc_is_device_sensor *device)
 	struct fimc_is_device_sensor_peri *sensor_peri = NULL;
 	struct exynos_platform_fimc_is_module *pdata = NULL;
 #ifndef DISABLE_LIB
-	register_sensor_interface register_sensor_itf =
-		(register_sensor_interface)SENSOR_REGISTER_FUNC_ADDR;
+	register_sensor_interface register_sensor_itf;
 #endif
 
 	FIMC_BUG(!device);
@@ -2984,7 +2983,12 @@ int fimc_is_sensor_register_itf(struct fimc_is_device_sensor *device)
 	FIMC_BUG(!pdata);
 
 #if !defined(DISABLE_LIB)
-	register_sensor_itf = (register_sensor_interface)SENSOR_REGISTER_FUNC_ADDR;
+	/* the libraries call every op of the sensor interface */
+	blob_x18_wrap_b2k_table(&sensor_peri->sensor_interface,
+				sizeof(sensor_peri->sensor_interface));
+
+	register_sensor_itf = (register_sensor_interface)
+		blob_x18_k2b((void *)SENSOR_REGISTER_FUNC_ADDR);
 #ifdef ENABLE_FPSIMD_FOR_USER
 	fpsimd_get();
 	ret = register_sensor_itf((void *)&sensor_peri->sensor_interface);
@@ -2998,7 +3002,8 @@ int fimc_is_sensor_register_itf(struct fimc_is_device_sensor *device)
 	}
 
 #ifdef USE_RTA_BINARY
-	register_sensor_itf = (register_sensor_interface)SENSOR_REGISTER_FUNC_ADDR_RTA;
+	register_sensor_itf = (register_sensor_interface)
+		blob_x18_k2b((void *)SENSOR_REGISTER_FUNC_ADDR_RTA);
 #ifdef ENABLE_FPSIMD_FOR_USER
 	fpsimd_get();
 	ret = register_sensor_itf((void *)&sensor_peri->sensor_interface);
@@ -3009,6 +3014,24 @@ int fimc_is_sensor_register_itf(struct fimc_is_device_sensor *device)
 	if (ret < 0) {
 		err("[SEN:%d] register_sensor_itf(rta) failed(%d)", module->sensor_id, ret);
 		goto p_err;
+	}
+#endif
+
+#ifdef CONFIG_SHADOW_CALL_STACK
+	{
+		/* in case the libraries left functions of their own in the interface */
+		void **p = (void **)&sensor_peri->sensor_interface;
+		int i, n = 0;
+
+		for (i = 0; i < sizeof(sensor_peri->sensor_interface) / sizeof(void *); i++) {
+			if (fimc_is_lib_code_addr((ulong)p[i])) {
+				p[i] = blob_x18_k2b(p[i]);
+				n++;
+			}
+		}
+		if (n)
+			info("[SEN:%d] blob_x18: %d library functions in the sensor interface\n",
+				module->sensor_id, n);
 	}
 #endif
 

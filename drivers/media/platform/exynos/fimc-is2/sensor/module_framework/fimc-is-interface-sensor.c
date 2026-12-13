@@ -3128,6 +3128,9 @@ int register_vc_dma_notifier(struct fimc_is_sensor_interface *itf,
 		return -EINVAL;
 	}
 
+	/* the notifier is library code */
+	notifier = blob_x18_k2b(notifier);
+
 	FIMC_BUG(itf->magic != SENSOR_INTERFACE_MAGIC);
 
 	sensor_peri = container_of(itf, struct fimc_is_device_sensor_peri,
@@ -3176,6 +3179,9 @@ int unregister_vc_dma_notifier(struct fimc_is_sensor_interface *itf,
 		err("invalid sensor interface");
 		return -EINVAL;
 	}
+
+	/* the same stub as at registration, so that it is found */
+	notifier = blob_x18_k2b(notifier);
 
 	FIMC_BUG(itf->magic != SENSOR_INTERFACE_MAGIC);
 
